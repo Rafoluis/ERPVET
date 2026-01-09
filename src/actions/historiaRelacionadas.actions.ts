@@ -4,10 +4,12 @@ import prisma from "@/lib/prisma"
 
 type CurrentState = { success: boolean; error: string | null };
 
-const formatFecha = (fecha: Date) => {
-  return new Date(
-    new Date(fecha).toLocaleString("sv-SE", { timeZone: "America/Lima" })
-  );
+// 👇 SOLUCIÓN: Fijar al mediodía UTC (12:00 PM)
+// Esto evita que al restar la zona horaria caiga en el día anterior.
+const setNoonUTC = (dateInput: Date) => {
+  const date = new Date(dateInput);
+  date.setUTCHours(12, 0, 0, 0);
+  return date;
 };
 
 // ENFERMEDAD PREVIA
@@ -21,7 +23,8 @@ export const createEnfermedadPrevia = async (
       data: {
         idHistoriaClinica: data.idHistoriaClinica,
         descripcion: data.descripcion,
-        fecha: data.fecha ? formatFecha(data.fecha) : undefined,
+        // Usamos setNoonUTC
+        fecha: data.fecha ? setNoonUTC(data.fecha) : undefined,
       },
     });
     return { success: true, error: null };
@@ -40,7 +43,8 @@ export const updateEnfermedadPrevia = async (
       where: { id: data.id },
       data: {
         descripcion: data.descripcion,
-        fecha: data.fecha ? formatFecha(data.fecha) : undefined,
+        // Usamos setNoonUTC
+        fecha: data.fecha ? setNoonUTC(data.fecha) : undefined,
       },
     });
     return { success: true, error: null };
@@ -77,7 +81,8 @@ export const createCirugiaPrevia = async (
       data: {
         idHistoriaClinica: data.idHistoriaClinica,
         descripcion: data.descripcion,
-        fecha: data.fecha ? formatFecha(data.fecha) : undefined,
+        // Usamos setNoonUTC
+        fecha: data.fecha ? setNoonUTC(data.fecha) : undefined,
       },
     });
     return { success: true, error: null };
@@ -96,7 +101,8 @@ export const updateCirugiaPrevia = async (
       where: { id: data.id },
       data: {
         descripcion: data.descripcion,
-        fecha: data.fecha ? formatFecha(data.fecha) : undefined,
+        // Usamos setNoonUTC
+        fecha: data.fecha ? setNoonUTC(data.fecha) : undefined,
       },
     });
     return { success: true, error: null };
@@ -138,8 +144,9 @@ export const createTratamientoReciente = async (
       data: {
         idHistoriaClinica: data.idHistoriaClinica,
         descripcion: data.descripcion,
-        fechaInicio: data.fechaInicio ? formatFecha(data.fechaInicio) : undefined,
-        fechaFin: data.fechaFin ? formatFecha(data.fechaFin) : undefined,
+        // Usamos setNoonUTC para ambas fechas
+        fechaInicio: data.fechaInicio ? setNoonUTC(data.fechaInicio) : undefined,
+        fechaFin: data.fechaFin ? setNoonUTC(data.fechaFin) : undefined,
       },
     });
     return { success: true, error: null };
@@ -163,8 +170,9 @@ export const updateTratamientoReciente = async (
       where: { id: data.id },
       data: {
         descripcion: data.descripcion,
-        fechaInicio: data.fechaInicio ? formatFecha(data.fechaInicio) : undefined,
-        fechaFin: data.fechaFin ? formatFecha(data.fechaFin) : undefined,
+        // Usamos setNoonUTC para ambas fechas
+        fechaInicio: data.fechaInicio ? setNoonUTC(data.fechaInicio) : undefined,
+        fechaFin: data.fechaFin ? setNoonUTC(data.fechaFin) : undefined,
       },
     });
     return { success: true, error: null };

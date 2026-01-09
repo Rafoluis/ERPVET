@@ -6,10 +6,12 @@ import { revalidatePath } from "next/cache";
 
 type CurrentState = { success: boolean; error: string | null };
 
-const formatFechaCreacion = (fecha: Date) => {
-  return new Date(
-    new Date(fecha).toLocaleString("sv-SE", { timeZone: "America/Lima" })
-  );
+// 👇 SOLUCIÓN: Fijar al mediodía UTC
+// Esto garantiza que la fecha elegida sea la fecha guardada, sin saltos de día.
+const setNoonUTC = (dateInput: Date) => {
+  const date = new Date(dateInput);
+  date.setUTCHours(12, 0, 0, 0);
+  return date;
 };
 
 export const createHistoriaClinica = async (
@@ -17,8 +19,9 @@ export const createHistoriaClinica = async (
   data: HistoriaSchema
 ): Promise<CurrentState & { idHistoriaClinica?: number }> => {
   try {
-    const fechaPeru = data.fechaCreacion
-      ? formatFechaCreacion(data.fechaCreacion)
+    // Aplicamos el fix del mediodía
+    const fechaSafe = data.fechaCreacion
+      ? setNoonUTC(data.fechaCreacion)
       : undefined;
     
     const nueva = await prisma.historiaClinica.create({
@@ -36,7 +39,10 @@ export const createHistoriaClinica = async (
         convivencia: data.convivencia,
         comportamiento: data.comportamiento,
         partos: data.partos,
-        viveConAnimales: data.viveConAnimales
+        viveConAnimales: data.viveConAnimales,
+        // 👇 IMPORTANTE: Agregué esto. Antes calculabas la fecha pero no la guardabas.
+        // Si viene fecha en el formulario, usamos la 'Safe', si no, Prisma usará default(now)
+        fechaCreacion: fechaSafe, 
       },
     });
     revalidatePath('/mascotas/[id]'); 
@@ -73,7 +79,8 @@ export const updateHistoriaClinica = async (
     };
 
     if (data.fechaCreacion) {
-      updateData.fechaCreacion = formatFechaCreacion(data.fechaCreacion);
+      // 👇 Aplicamos el fix también al actualizar
+      updateData.fechaCreacion = setNoonUTC(data.fechaCreacion);
     }
 
     await prisma.historiaClinica.update({

@@ -20,6 +20,17 @@ services:
       - '3000:3000'
     environment:
       - DATABASE_URL=postgresql://dev_clinic_user:dev_clinic_password@postgres:5432/dev_clinic_db
+      - NEXTAUTH_SECRET=mi_clave_super_secreta_y_fija_123  # <--- AGREGAR ESTO
+      - NEXTAUTH_URL=http://localhost:3000
+      - NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=demo
+      - NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET=demo
+      - GMAIL_USER=ltripolone476@gmail.com
+      - GMAIL_APP_PASSWORD=weuq rjbe allv grbc
+      - GROQ_API_KEY=${GROQ_API_KEY}
+    volumes:
+      - ./:/app
+      - /app/node_modules
+      - /app/.next
     depends_on:
       - postgres
 

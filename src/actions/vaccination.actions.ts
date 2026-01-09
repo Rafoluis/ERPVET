@@ -5,10 +5,10 @@ import prisma from "@/lib/prisma";
 
 type CurrentState = { success: boolean; error: string | null };
 
-const formatDatePeru = (fecha: Date) => {
-  return new Date(
-    new Date(fecha).toLocaleString("sv-SE", { timeZone: "America/Lima" })
-  );
+const setNoonUTC = (dateInput: Date) => {
+  const date = new Date(dateInput);
+  date.setUTCHours(12, 0, 0, 0);
+  return date;
 };
 
 export const createRegistroVacunacion = async (
@@ -16,18 +16,20 @@ export const createRegistroVacunacion = async (
   data: RegistroVacunacionSchema
 ) => {
   try {
+    // Aplicamos el fix del mediodía
     const fechaAdmin = data.fechaAdministracion
-      ? formatDatePeru(data.fechaAdministracion)
+      ? setNoonUTC(data.fechaAdministracion)
       : undefined;
+      
     const fechaProx = data.fechaProxima
-      ? formatDatePeru(data.fechaProxima)
+      ? setNoonUTC(data.fechaProxima)
       : undefined;
 
     await prisma.registroVacunacion.create({
       data: {
         idMascota: data.idMascota,
         nombreVacuna: data.nombreVacuna,
-        fechaAdministracion: fechaAdmin ?? undefined,
+        fechaAdministracion: fechaAdmin,
         fechaProxima: fechaProx,
         lote: data.lote ?? undefined,
         veterinario: data.veterinario ?? undefined,
@@ -46,11 +48,13 @@ export const updateRegistroVacunacion = async (
   data: RegistroVacunacionSchema
 ) => {
   try {
+    // Aplicamos el fix del mediodía también aquí
     const fechaAdmin = data.fechaAdministracion
-      ? formatDatePeru(data.fechaAdministracion)
+      ? setNoonUTC(data.fechaAdministracion)
       : undefined;
+      
     const fechaProx = data.fechaProxima
-      ? formatDatePeru(data.fechaProxima)
+      ? setNoonUTC(data.fechaProxima)
       : undefined;
 
     await prisma.registroVacunacion.update({

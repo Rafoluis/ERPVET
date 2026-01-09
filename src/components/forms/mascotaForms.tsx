@@ -73,7 +73,15 @@ export default function MascotaForm({
     if (!localRelatedData) {
       (async () => {
         try {
-          const res = await fetch("/api/related?table=mascota&type=create");
+          // CAMBIO: Usamos POST en lugar de GET por defecto
+          const res = await fetch("/api/related", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ table: "mascota", type: "create" }),
+          });
+
           if (res.ok) {
             const json = await res.json();
             setLocalRelatedData(json);
@@ -292,7 +300,7 @@ export default function MascotaForm({
         {/* Upload imagen */}
         <div className="flex flex-col gap-2 w-full md:w-1/4 px-4 py-2">
           <CldUploadWidget
-            uploadPreset="veterinaria"
+            uploadPreset="demo"
             onSuccess={(result, { widget }) => {
               setImg(result.info);
               widget.close();
