@@ -50,30 +50,32 @@ export default function MascotaForm({
     type === "create" ? createMascota : updateMascota,
     { success: false, error: null }
   );
-  const [img, setImg] = useState<any>();
+
+  const [img, setImg] = useState<any>(
+    (data as any)?.urlfoto ? { secure_url: (data as any).urlfoto } : null
+  );
+  
   const router = useRouter();
 
   const handleNewPropietario = (newProp: { idPropietario: number; nombre: string }) => {
-  if (!newProp) return;
-  setLocalRelatedData((prev) => {
-    const current = prev?.propietarios ?? [];
-    if (current.some((p) => p.idPropietario === newProp.idPropietario)) return prev;
-    return {
-      ...(prev ?? {}),
-      propietarios: [{ idPropietario: newProp.idPropietario, nombre: newProp.nombre }, ...current],
-    };
-  });
+    if (!newProp) return;
+    setLocalRelatedData((prev) => {
+      const current = prev?.propietarios ?? [];
+      if (current.some((p) => p.idPropietario === newProp.idPropietario)) return prev;
+      return {
+        ...(prev ?? {}),
+        propietarios: [{ idPropietario: newProp.idPropietario, nombre: newProp.nombre }, ...current],
+      };
+    });
 
-  setValue("idPropietario", newProp.idPropietario as any);
-
-  setShowPropietarioModal(false);
-};
+    setValue("idPropietario", newProp.idPropietario as any);
+    setShowPropietarioModal(false);
+  };
 
   useEffect(() => {
     if (!localRelatedData) {
       (async () => {
         try {
-          // CAMBIO: Usamos POST en lugar de GET por defecto
           const res = await fetch("/api/related", {
             method: "POST",
             headers: {
@@ -104,6 +106,7 @@ export default function MascotaForm({
   // Submit
   const onSubmit = handleSubmit((formData) => {
     startTransition(() => {
+      // Enviamos la imagen (nueva o la existente) al server action
       formAction({ ...formData, img: img?.secure_url });
     });
   });
@@ -149,7 +152,6 @@ export default function MascotaForm({
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed && parsed.idPropietario) {
-          // llamar al handler directamente
           onPropietarioCreated(new CustomEvent("propietarioCreated", { detail: parsed }));
           sessionStorage.removeItem("lastCreatedPropietario");
         }
@@ -297,29 +299,31 @@ export default function MascotaForm({
           error={errors.notasComportamiento}
         />
 
-        {/* Upload imagen */}
-        <div className="flex flex-col gap-2 w-full md:w-1/4 px-4 py-2">
-          <CldUploadWidget
-            uploadPreset="demo"
-            onSuccess={(result, { widget }) => {
-              setImg(result.info);
-              widget.close();
-            }}
-          >
+        {/* CORRECCIÓN 2: Upload imagen con variable de entorno */}
+        <div className="flex flex-col gap-2 w-full md:w-1/4 px-4 py-2 border border-dashed border-gray-300 rounded-md">
+            <label className="text-xs text-gray-500 font-bold">Foto de Perfil</label>
+            <CldUploadWidget
+                // Usamos la variable de entorno aquí
+                uploadPreset={process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET} 
+                onSuccess={(result, { widget }) => {
+                    setImg(result.info);
+                    widget.close();
+                }}
+            >
             {({ open }) => {
               return (
                 <div
-                  className="text-xs text-gray-500 flex items-center gap-2 cursor-pointer"
+                  className="text-xs text-gray-500 flex items-center gap-2 cursor-pointer hover:underline"
                   onClick={() => open()}
                 >
                   <Image src="/upload.png" alt="" width={28} height={28} />
-                  <span>Sube una foto</span>
+                  <span>{img?.secure_url ? "Cambiar foto" : "Sube una foto"}</span>
                 </div>
               );
             }}
           </CldUploadWidget>
 
-          {/* preview si subiste una imagen */}
+          {/* preview si subiste una imagen o ya tenía una */}
           {img?.secure_url && (
             <div className="mt-2">
               <img src={img.secure_url} alt="preview" className="w-24 h-24 object-cover rounded" />

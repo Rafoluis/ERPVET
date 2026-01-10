@@ -11,7 +11,7 @@ import { createEmpleado, updateEmpleado } from "@/actions/empleado.actions";
 
 interface EmpleadoFormProps {
   type: "create" | "update";
-  data?: EmpleadoSchema;
+  data?: any; // Cambiado a 'any' para manejar la estructura anidada de Prisma sin errores de TS
   setOpen: (open: boolean) => void;
   onSuccess?: (empleado: any) => void;
   relatedData?: any;
@@ -24,7 +24,7 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
     formState: { errors },
   } = useForm<EmpleadoSchema>({
     resolver: zodResolver(empleadoSchema),
-    defaultValues: data ? (data as any) : undefined,
+    // No pasamos defaultValues aquí porque usamos defaultValue en los inputs para manejar la anidación
   });
 
   const [state, formAction] = useActionState(
@@ -32,10 +32,30 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
     { success: false, error: null }
   );
 
+  const router = useRouter();
+
+  // 👇 HELPER CLAVE: Busca el valor plano o anidado en 'usuario'
+  const getVal = (field: string) => {
+    if (!data) return "";
+    // 1. Si existe dentro de 'usuario' (ej: data.usuario.nombre)
+    if (data.usuario && data.usuario[field]) return data.usuario[field];
+    // 2. Si existe en el nivel superior (ej: data.especialidad o data.nombre plano)
+    if (data[field]) return data[field];
+    return "";
+  };
+
   const onSubmit = handleSubmit((formData) => {
     startTransition(async () => {
       try {
-        const result = (await formAction(formData)) as any;
+        // Incluimos idUsuario oculto si existe, para asegurar el update
+        const payloadToSend = {
+             ...formData,
+             idUsuario: data?.idUsuario || data?.usuario?.idUsuario
+        };
+
+        const result = (await formAction(payloadToSend)) as any;
+        
+        // ... (Tu lógica original de manejo de respuesta se mantiene igual) ...
         let payload: any = null;
 
         if (result && result.created) {
@@ -54,7 +74,6 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
         }
 
         if (payload && (payload.idEmpleado || payload.id || payload.empleado?.idEmpleado)) {
-          // Normalizar payload a una forma coherente
           const normalized = {
             idEmpleado: payload.idEmpleado ?? payload.id ?? payload.empleado?.idEmpleado,
             nombre: payload.nombre ?? `${payload.nombre ?? ""} ${payload.apellido ?? ""}`.trim(),
@@ -66,15 +85,11 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
 
           try {
             window.dispatchEvent(new CustomEvent("empleadoCreated", { detail: normalized }));
-          } catch (e) {
-            console.warn("dispatch empleadoCreated falló:", e);
-          }
+          } catch (e) { console.warn(e); }
 
           try {
             sessionStorage.setItem("lastCreatedEmpleado", JSON.stringify(normalized));
-          } catch (e) {
-            console.warn("guardar lastCreatedEmpleado falló:", e);
-          }
+          } catch (e) { console.warn(e); }
 
           if (onSuccess) onSuccess(normalized);
         } else {
@@ -86,16 +101,13 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
     });
   });
 
-  const router = useRouter();
-
   useEffect(() => {
     if (state.success) {
       showToast("success", `El empleado fue ${type === "create" ? "creado" : "actualizado"}`);
       router.refresh();
       setOpen(false);
     } else if (state.error) {
-      showToast("error", "Algo salió mal");
-      console.error("Error en la acción: ", state.error);
+      showToast("error", state.error || "Algo salió mal");
     }
   }, [state, router, setOpen, type]);
 
@@ -112,21 +124,25 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
       </h1>
 
       {data && (
-        <InputField
-          label="ID Empleado"
-          name="idEmpleado"
-          defaultValue={String((data as any).idEmpleado)}
-          register={register}
-          error={errors.idEmpleado as any}
-          hidden
-        />
+        <>
+            <InputField
+            label="ID Empleado"
+            name="idEmpleado"
+            defaultValue={String(data.idEmpleado)}
+            register={register}
+            error={errors.idEmpleado as any}
+            hidden
+            />
+            {/* Input oculto para idUsuario (necesario para update) */}
+            <input type="hidden" name="idUsuario" value={data.idUsuario || data.usuario?.idUsuario} />
+        </>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <InputField
           label="DNI"
           name="dni"
-          defaultValue={(data as any)?.dni?.toString?.()}
+          defaultValue={getVal("dni")} 
           register={register}
           error={errors.dni}
           type="number"
@@ -136,7 +152,7 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
         <InputField
           label="Nombre"
           name="nombre"
-          defaultValue={(data as any)?.nombre}
+          defaultValue={getVal("nombre")}
           register={register}
           error={errors.nombre}
           fullWidth
@@ -145,7 +161,7 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
         <InputField
           label="Apellido"
           name="apellido"
-          defaultValue={(data as any)?.apellido}
+          defaultValue={getVal("apellido")}
           register={register}
           error={errors.apellido}
           fullWidth
@@ -155,12 +171,10 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
           <label className="text-sm font-medium">Sexo</label>
           <select
             {...register("sexo")}
-            defaultValue={(data as any)?.sexo ?? ""}
+            defaultValue={getVal("sexo")} // Usamos getVal aquí también
             className="border border-gray-300 p-2 rounded-md text-sm w-full focus:outline-none"
           >
-            <option value="" disabled>
-              Seleccione sexo
-            </option>
+            <option value="" disabled>Seleccione sexo</option>
             <option value="MASCULINO">Masculino</option>
             <option value="FEMENINO">Femenino</option>
           </select>
@@ -170,7 +184,7 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
         <InputField
           label="Correo"
           name="email"
-          defaultValue={(data as any)?.email}
+          defaultValue={getVal("email")}
           register={register}
           error={errors.email}
           type="email"
@@ -180,7 +194,7 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
         <InputField
           label="Teléfono"
           name="telefono"
-          defaultValue={(data as any)?.telefono}
+          defaultValue={getVal("telefono")}
           register={register}
           error={errors.telefono as any}
           fullWidth
@@ -189,7 +203,7 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
         <InputField
           label="Dirección"
           name="direccion"
-          defaultValue={(data as any)?.direccion}
+          defaultValue={getVal("direccion")}
           register={register}
           error={errors.direccion as any}
           fullWidth
@@ -198,16 +212,16 @@ const EmpleadoForm = ({ type, data, setOpen, onSuccess, relatedData }: EmpleadoF
         <InputField
           label="Especialidad"
           name="especialidad"
-          defaultValue={(data as any)?.especialidad}
+          defaultValue={getVal("especialidad")}
           register={register}
           error={errors.especialidad as any}
           fullWidth
         />
 
         <InputField
-          label={type === "create" ? "Contraseña" : "Contraseña (dejar en blanco para no cambiar)"}
+          label={type === "create" ? "Contraseña" : "Contraseña (opcional)"}
           name="password"
-          defaultValue={""}
+          defaultValue={""} // Contraseña siempre vacía por seguridad
           register={register}
           error={errors.password as any}
           type="password"

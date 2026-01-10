@@ -1,82 +1,46 @@
-"use client"
+"use client";
 
-import { Search } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { DateRange, DateRangePicker } from "./date-picker/DatePicker";
-import { es } from "date-fns/locale";
+import Image from "next/image";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { useState, useEffect } from "react";
 
-interface Props {
-  withDateRange?: boolean;
-}
-
-const TableSearch = ({ withDateRange = true }: Props) => {
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
+const TableSearch = () => {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [searchValue, setSearchValue] = useState(searchParams.get("search") || "");
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const value = (e.currentTarget[0] as HTMLInputElement).value;
-    const params = new URLSearchParams(window.location.search);
-    params.set("search", value);
-    router.push(`${window.location.pathname}?${params}`);
-  };
+  // Debounce manual para no saturar la URL con cada tecla
+  useEffect(() => {
+    const delayDebounceFn = setTimeout(() => {
+      const params = new URLSearchParams(searchParams);
+      
+      if (searchValue) {
+        params.set("search", searchValue);
+      } else {
+        params.delete("search");
+      }
+      
+      // Reseteamos a la página 1 cuando se busca
+      params.set("page", "1");
 
-  const updateUrlParam = (params: URLSearchParams, key: string, value: string) => {
-    if (value) {
-      params.set(key, value);
-    } else {
-      params.delete(key);
-    }
-  };
+      router.push(`${pathname}?${params.toString()}`);
+    }, 500); // Espera 500ms después de dejar de escribir
 
-  const handleDateRangeChange = (dateRange?: DateRange) => {
-    const params = new URLSearchParams(window.location.search);
-
-    if (!dateRange) {
-      params.delete("start");
-      params.delete("end");
-      setDateRange(undefined);
-      router.push(`${window.location.pathname}?${params.toString()}`);
-      return;
-    }
-
-    const formattedStart = dateRange.from
-      ? dateRange.from.toISOString().split("T")[0]
-      : "";
-    const formattedEnd = dateRange.to
-      ? dateRange.to.toISOString().split("T")[0]
-      : "";
-
-    updateUrlParam(params, "start", formattedStart);
-    updateUrlParam(params, "end", formattedEnd);
-
-    setDateRange(dateRange);
-    router.push(`${window.location.pathname}?${params.toString()}`);
-  };
+    return () => clearTimeout(delayDebounceFn);
+  }, [searchValue, router, pathname, searchParams]);
 
   return (
-    <>
-      {withDateRange && (
-        <DateRangePicker
-          value={dateRange}
-          onChange={(dateRange) => handleDateRangeChange(dateRange)}
-          className="w-60"
-          locale={es}
-        />
-      )}
-      <form
-        onSubmit={handleSubmit}
-        className="w-full md:w-auto flex items-center gap-2 text-xs rounded-full ring-[1.5px] ring-gray-300 px-2 bg-white"
-      >
-        <Search size={14} color="gray" />
-        <input
-          type="text"
-          placeholder="Buscar..."
-          className="w-[200px] p-2 bg-transparent outline-none"
-        />
-      </form>
-    </>
+    <div className="w-full md:w-auto flex items-center gap-2 text-xs rounded-full ring-[1.5px] ring-gray-300 px-2">
+      <Image src="/search.png" alt="" width={14} height={14} />
+      <input
+        type="text"
+        placeholder="Buscar..."
+        className="w-[200px] p-2 bg-transparent outline-none"
+        value={searchValue}
+        onChange={(e) => setSearchValue(e.target.value)}
+      />
+    </div>
   );
 };
 

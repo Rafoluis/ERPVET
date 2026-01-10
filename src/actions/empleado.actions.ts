@@ -1,8 +1,9 @@
 "use server";
 
-import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { EmpleadoSchema } from "@/lib/formSchema";
+import { revalidatePath } from "next/cache";
+import { hash } from "bcrypt";
 
 type CurrentState = { success: boolean; error: string | null };
 type CreateResult = CurrentState & { created?: any };
@@ -13,48 +14,72 @@ export const createEmpleado = async (
 ): Promise<CreateResult> => {
   try {
     console.time("createEmpleado");
-    // app/actions/empleado.actions.ts (reemplaza la creación)
+    
+    // 1. Hashear la contraseña (seguridad obligatoria)
+    // Usamos data.password, y si por alguna razón viene vacío, usamos el dni como fallback
+    const passwordToHash = data.password || data.dni;
+    const hashedPassword = await hash(passwordToHash, 10);
+
     const rolNombre = "VETERINARIO";
 
+    // 2. Crear Usuario con Relación Anidada
     const usuario = await prisma.usuario.create({
-    data: {
+      data: {
         nombre: data.nombre,
         apellido: data.apellido,
         dni: String(data.dni),
         sexo: data.sexo,
-        email: data.email ?? undefined,
-        telefono: data.telefono ?? "",
-        direccion: data.direccion ?? undefined,
-        password: data.password,
-        // CREAR LA RELACION ROL de forma anidada (igual que la seed)
+        email: data.email || undefined,
+        telefono: data.telefono || undefined,
+        direccion: data.direccion || undefined,
+        password: hashedPassword, // Guardamos la versión encriptada
+        
+        // RELACION ROL
         roles: {
-        create: {
+          create: {
             rol: {
-            connectOrCreate: {
+              connectOrCreate: {
                 where: { nombre: rolNombre as any },
                 create: { nombre: rolNombre as any },
+              },
             },
-            },
+          },
         },
-        },
-    },
-    include: {
-        roles: { include: { rol: true } }, // opcional: devolver las relaciones
-    },
+      },
+      include: {
+        roles: { include: { rol: true } },
+      },
     });
 
-    // luego crea empleado
+    // 3. Crear Empleado vinculado
     const empleado = await prisma.empleado.create({
-    data: {
+      data: {
         idUsuario: usuario.idUsuario,
         especialidad: data.especialidad,
-    },
+        // ❌ ELIMINADO: fechaContratacion (no existe en tu esquema)
+      },
     });
 
     console.timeEnd("createEmpleado");
+    
+    // 4. Actualizar la vista de la lista
+    revalidatePath("/list/employees");
+    
     return { success: true, error: null, created: { usuario, empleado } };
-  } catch (err) {
+
+  } catch (err: any) {
     console.error("Error al crear empleado:", err);
+
+    // 🔴 MANEJO DE DUPLICADOS (DNI / EMAIL)
+    if (err.code === 'P2002') {
+      if (err.meta?.target?.includes('dni')) {
+        return { success: false, error: "Ya existe un empleado con ese DNI." };
+      }
+      if (err.meta?.target?.includes('email')) {
+        return { success: false, error: "Ya existe un empleado con ese Email." };
+      }
+    }
+
     return { success: false, error: "Error al crear empleado" };
   }
 };
@@ -64,7 +89,7 @@ export const updateEmpleado = async (
   data: EmpleadoSchema
 ): Promise<CreateResult> => {
   try {
-    // Si proporcionas idUsuario en el payload usamos eso; si no, buscamos via idEmpleado
+    // Buscar el ID de usuario si no viene directo
     let idUsuario = data.idUsuario;
     if (!idUsuario && data.idEmpleado) {
       const existing = await prisma.empleado.findUnique({
@@ -78,18 +103,25 @@ export const updateEmpleado = async (
       throw new Error("idUsuario no disponible para actualizar");
     }
 
-    await prisma.usuario.update({
-      where: { idUsuario },
-      data: {
+    // Preparar datos de actualización
+    const updateData: any = {
         nombre: data.nombre,
         apellido: data.apellido,
         dni: String(data.dni),
         sexo: data.sexo as any,
-        email: data.email ?? undefined,
-        telefono: data.telefono ?? "",
-        direccion: data.direccion ?? undefined,
-        ...(data.password ? { password: data.password } : {}),
-      },
+        email: data.email || undefined,
+        telefono: data.telefono || undefined,
+        direccion: data.direccion || undefined,
+    };
+
+    // Solo actualizamos password si el usuario escribió una nueva
+    if (data.password && data.password.trim() !== "") {
+        updateData.password = await hash(data.password, 10);
+    }
+
+    await prisma.usuario.update({
+      where: { idUsuario },
+      data: updateData,
     });
 
     const empleado = await prisma.empleado.update({
@@ -99,9 +131,22 @@ export const updateEmpleado = async (
       },
     });
 
+    revalidatePath("/list/employees");
     return { success: true, error: null, created: { empleado } };
-  } catch (err) {
+
+  } catch (err: any) {
     console.error("Error al actualizar empleado:", err);
+
+    // 🔴 MANEJO DE DUPLICADOS EN UPDATE
+    if (err.code === 'P2002') {
+        if (err.meta?.target?.includes('dni')) {
+          return { success: false, error: "El DNI ingresado ya pertenece a otro usuario." };
+        }
+        if (err.meta?.target?.includes('email')) {
+          return { success: false, error: "El Email ingresado ya pertenece a otro usuario." };
+        }
+      }
+
     return { success: false, error: "Error al actualizar empleado" };
   }
 };
@@ -112,8 +157,9 @@ export const deleteEmpleado = async (
 ): Promise<CurrentState> => {
   const id = formData.get("id") as string;
   const idEmp = parseInt(id, 10);
+  
   if (isNaN(idEmp)) {
-    throw new Error("ID de empleado inválido");
+    return { success: false, error: "ID de empleado inválido" };
   }
 
   try {
@@ -121,7 +167,10 @@ export const deleteEmpleado = async (
       where: { idEmpleado: idEmp },
       data: { deletedAt: new Date() },
     });
+
+    revalidatePath("/list/employees");
     return { success: true, error: null };
+
   } catch (err) {
     console.error("Error al eliminar empleado:", err);
     return { success: false, error: "Error al eliminar empleado" };
